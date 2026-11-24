@@ -20,6 +20,7 @@ from experiments.contracts import (
     SimulationConfig,
     SimulationResult,
 )
+from experiments.live_runner import LiveRunner
 from experiments.mock_runner import MockRunner
 from experiments.stats import aggregate_metric
 
@@ -266,9 +267,20 @@ def main() -> None:
     parser.add_argument("--config-dir", type=str, help="Path to directory containing config JSON files")
     parser.add_argument("--output-dir", type=str, default=None, help="Output destination directory")
     parser.add_argument("--all", action="store_true", help="Execute all experiment matrices")
+    parser.add_argument("--runner", choices=["live", "mock"], default="live", help="Simulation runner engine (default: live)")
+    parser.add_argument("--live", action="store_true", help="Use live WebServerSim engine")
+    parser.add_argument("--mock", action="store_true", help="Use offline MockRunner engine")
     args = parser.parse_args()
 
-    runner = ExperimentBatchRunner()
+    # Determine runner callable
+    if args.mock:
+        selected_runner = MockRunner.run
+        logger.info("Selected runner engine: MockRunner (offline analytical)")
+    else:
+        selected_runner = LiveRunner.run
+        logger.info("Selected runner engine: LiveRunner (discrete-event simulation)")
+
+    runner = ExperimentBatchRunner(runner_fn=selected_runner)
 
     if args.all:
         run_all_matrices(runner)
