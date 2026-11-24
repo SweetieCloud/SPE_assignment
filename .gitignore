@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.vscode/
+
+# AI agent tools dir
+checklists/
+.specify/
+.gemini/
+
+# Result when run make all
+results/
+*.zip
