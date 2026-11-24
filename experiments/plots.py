@@ -85,6 +85,7 @@ class CairoChart:
         ylabel: str,
         ymin_zero: bool = True,
         log_y: bool = False,
+        legend_loc: str = "top-right",
     ) -> None:
         """
         Draw one or more line series with points and optional CI error bars.
@@ -233,15 +234,22 @@ class CairoChart:
                 self.ctx.stroke()
 
         # Draw Legend
-        self._draw_legend(legend_items)
+        self._draw_legend(legend_items, loc=legend_loc)
 
-    def _draw_legend(self, items: List[Tuple[str, Tuple[float, float, float]]]) -> None:
-        """Render legend box in the top-right corner of the plot area."""
+    def _draw_legend(
+        self,
+        items: List[Tuple[str, Tuple[float, float, float]]],
+        loc: str = "top-right",
+    ) -> None:
+        """Render legend box in the requested corner of the plot area."""
         if not items:
             return
-        box_w = 200
+        box_w = 215
         box_h = 16 + len(items) * 20
-        box_x = self.width - self.mr - box_w - 10
+        if loc == "top-left":
+            box_x = self.ml + 12
+        else:
+            box_x = self.width - self.mr - box_w - 10
         box_y = self.mt + 10
 
         self.ctx.set_source_rgba(1.0, 1.0, 1.0, 0.9)
@@ -312,6 +320,7 @@ def plot_ofat_arrival_rates(results_dir: Path, output_dir: Path) -> None:
         ],
         xlabel="Arrival Rate λ (requests / second)",
         ylabel="Response Time (ms)",
+        legend_loc="top-left",
     )
     chart1.save(output_dir / "fig_ofat_arrival_rates.png")
 
@@ -323,6 +332,7 @@ def plot_ofat_arrival_rates(results_dir: Path, output_dir: Path) -> None:
         ],
         xlabel="Arrival Rate λ (requests / second)",
         ylabel="Throughput X (req/s)",
+        legend_loc="top-left",
     )
     chart2.save(output_dir / "fig_throughput_vs_lambda.png")
 
@@ -330,23 +340,25 @@ def plot_ofat_arrival_rates(results_dir: Path, output_dir: Path) -> None:
 def plot_ofat_workers_and_buffer(results_dir: Path, output_dir: Path) -> None:
     """Plot Response Time and Blocking vs Worker Count c2 and Buffer K."""
     c2_list = [3, 4, 5, 6]
-    w_c2, pb_c2 = [], []
+    w_c2, w_c2_ci, pb_c2 = [], [], []
     for c in c2_list:
         sum_file = results_dir / "param_sweeps" / f"sweep_c2_{c}" / "summary.json"
         if sum_file.exists():
             with open(sum_file, "r") as f:
                 d = json.load(f)["metrics"]
                 w_c2.append(d["response_time_ms"]["mean"])
+                w_c2_ci.append(d["response_time_ms"]["ci95_half_width"])
                 pb_c2.append(d["blocking_probability"]["mean"] * 100.0)
 
     if w_c2:
         chart = CairoChart(800, 500, "Response Time vs. Worker Pool Threads (c2)")
         chart.draw_line_series(
             series_list=[
-                {"label": "Mean Response Time W (ms)", "x": c2_list, "y": w_c2},
+                {"label": "Mean Response Time W (ms)", "x": c2_list, "y": w_c2, "ci": w_c2_ci},
             ],
             xlabel="Worker Count (c2)",
             ylabel="Response Time W (ms)",
+            legend_loc="top-right",
         )
         chart.save(output_dir / "fig_ofat_worker_capacity.png")
 
@@ -354,8 +366,8 @@ def plot_ofat_workers_and_buffer(results_dir: Path, output_dir: Path) -> None:
 def plot_g3_mode_comparison(results_dir: Path, output_dir: Path) -> None:
     """Plot Non-blocking vs Blocking across arrival rates."""
     lambdas = [30, 60, 90, 105]
-    w_nb, w_bl = [], []
-    pb_nb, pb_bl = [], []
+    w_nb, w_nb_ci, w_bl, w_bl_ci = [], [], [], []
+    pb_nb, pb_nb_ci, pb_bl, pb_bl_ci = [], [], [], []
 
     for lam in lambdas:
         f_nb = results_dir / "g3_modes" / f"g3_non-blocking_lambda_{lam}" / "summary.json"
@@ -364,32 +376,38 @@ def plot_g3_mode_comparison(results_dir: Path, output_dir: Path) -> None:
             with open(f_nb, "r") as f:
                 d_nb = json.load(f)["metrics"]
                 w_nb.append(d_nb["response_time_ms"]["mean"])
+                w_nb_ci.append(d_nb["response_time_ms"]["ci95_half_width"])
                 pb_nb.append(d_nb["blocking_probability"]["mean"] * 100.0)
+                pb_nb_ci.append(d_nb["blocking_probability"]["ci95_half_width"] * 100.0)
             with open(f_bl, "r") as f:
                 d_bl = json.load(f)["metrics"]
                 w_bl.append(d_bl["response_time_ms"]["mean"])
+                w_bl_ci.append(d_bl["response_time_ms"]["ci95_half_width"])
                 pb_bl.append(d_bl["blocking_probability"]["mean"] * 100.0)
+                pb_bl_ci.append(d_bl["blocking_probability"]["ci95_half_width"] * 100.0)
 
     if w_nb and w_bl:
         chart1 = CairoChart(800, 500, "G3 Comparison: Response Time (Non-blocking vs. Blocking)")
         chart1.draw_line_series(
             series_list=[
-                {"label": "Non-blocking Mode (ms)", "x": lambdas, "y": w_nb},
-                {"label": "Blocking Mode (ms)", "x": lambdas, "y": w_bl},
+                {"label": "Non-blocking Mode (ms)", "x": lambdas, "y": w_nb, "ci": w_nb_ci},
+                {"label": "Blocking Mode (ms)", "x": lambdas, "y": w_bl, "ci": w_bl_ci},
             ],
             xlabel="Arrival Rate λ (requests / second)",
             ylabel="Mean Response Time W (ms)",
+            legend_loc="top-left",
         )
         chart1.save(output_dir / "fig_g3_mode_comparison_time.png")
 
         chart2 = CairoChart(800, 500, "G3 Comparison: Rejection / Blocking Probability (%)")
         chart2.draw_line_series(
             series_list=[
-                {"label": "Non-blocking P_block (%)", "x": lambdas, "y": pb_nb},
-                {"label": "Blocking P_block (%)", "x": lambdas, "y": pb_bl},
+                {"label": "Non-blocking P_block (%)", "x": lambdas, "y": pb_nb, "ci": pb_nb_ci},
+                {"label": "Blocking P_block (%)", "x": lambdas, "y": pb_bl, "ci": pb_bl_ci},
             ],
             xlabel="Arrival Rate λ (requests / second)",
             ylabel="Blocking Probability (%)",
+            legend_loc="top-left",
         )
         chart2.save(output_dir / "fig_g3_mode_comparison_blocking.png")
 
@@ -397,7 +415,7 @@ def plot_g3_mode_comparison(results_dir: Path, output_dir: Path) -> None:
 def plot_g4_sensitivity(results_dir: Path, output_dir: Path) -> None:
     """Plot G4 Variance Sensitivity (CV_A in {1, 2}, CV_S in {0, 0.5, 1, 2})."""
     cv_s_vals = [0.0, 0.5, 1.0, 2.0]
-    w_cva1, w_cva2 = [], []
+    w_cva1, w_cva1_ci, w_cva2, w_cva2_ci = [], [], [], []
 
     for cv_s in cv_s_vals:
         label = str(cv_s).replace(".", "_")
@@ -405,19 +423,24 @@ def plot_g4_sensitivity(results_dir: Path, output_dir: Path) -> None:
         f2 = results_dir / "g4_sensitivity" / f"g4_cva_2_cvs_{label}" / "summary.json"
         if f1.exists() and f2.exists():
             with open(f1, "r") as f:
-                w_cva1.append(json.load(f)["metrics"]["response_time_ms"]["mean"])
+                m1 = json.load(f)["metrics"]["response_time_ms"]
+                w_cva1.append(m1["mean"])
+                w_cva1_ci.append(m1["ci95_half_width"])
             with open(f2, "r") as f:
-                w_cva2.append(json.load(f)["metrics"]["response_time_ms"]["mean"])
+                m2 = json.load(f)["metrics"]["response_time_ms"]
+                w_cva2.append(m2["mean"])
+                w_cva2_ci.append(m2["ci95_half_width"])
 
     if w_cva1 and w_cva2:
         chart = CairoChart(800, 500, "G4 Sensitivity: Response Time vs. Service & Arrival Variance")
         chart.draw_line_series(
             series_list=[
-                {"label": "Poisson Arrivals (CV_A = 1.0)", "x": cv_s_vals, "y": w_cva1},
-                {"label": "Bursty Arrivals (CV_A = 2.0)", "x": cv_s_vals, "y": w_cva2},
+                {"label": "Poisson Arrivals (CV_A = 1.0)", "x": cv_s_vals, "y": w_cva1, "ci": w_cva1_ci},
+                {"label": "Bursty Arrivals (CV_A = 2.0)", "x": cv_s_vals, "y": w_cva2, "ci": w_cva2_ci},
             ],
             xlabel="Service Time Coefficient of Variation (CV_S)",
             ylabel="Mean Response Time W (ms)",
+            legend_loc="top-left",
         )
         chart.save(output_dir / "fig_g4_variance_sensitivity.png")
 
