@@ -53,8 +53,10 @@ class LiveRunner:
 
         mode_str = config.mode.value if isinstance(config.mode, SimulationMode) else str(config.mode)
 
-        # Initialize SimPy environment and WebServerSim instance
+        # Initialize SimPy environment, isolated-stream WorkloadGenerator, and WebServerSim
         env = simpy.Environment()
+        wg = WorkloadGenerator(master_seed=seed)
+        cv_s = config.variance.cv_s
         sim = WebServerSim(
             env=env,
             mode=mode_str,
@@ -64,6 +66,9 @@ class LiveRunner:
             k2_max=k_cap,
             p_db=config.routing_p,
             seed=seed,
+            workload_generator=wg,
+            cv_a=config.variance.cv_a,
+            cv_s=(cv_s, cv_s, cv_s),
         )
 
         # Schedule arrival process and run simulation until horizon
