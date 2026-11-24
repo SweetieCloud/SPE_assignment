@@ -1,8 +1,9 @@
 import random
-from typing import Dict, List
+from typing import Dict, List, Optional, Tuple
 import simpy
 
 from websim.request import Request
+from websim.workloads import WorkloadGenerator
 
 
 class WebServerSim:
@@ -16,7 +17,11 @@ class WebServerSim:
         k2_max: int = 50,
         p_db: float = 0.4,
         seed: int = 42,
-    ):
+        workload_generator: Optional[WorkloadGenerator] = None,
+        cv_a: float = 1.0,
+        cv_s: Tuple[float, float, float] = (1.0, 1.0, 1.0),
+    ) -> None:
+        
         if mode not in ("non-blocking", "blocking"):
             raise ValueError("mode phải là 'non-blocking' hoặc 'blocking'")
 
@@ -25,6 +30,8 @@ class WebServerSim:
         self.rng = random.Random(seed)
 
         # Quy đổi tốc độ sang đơn vị milliseconds (ms)
+        self.lam_per_sec = lam_per_sec
+        self.mu_per_sec = mu_per_sec
         self.lam_per_ms = lam_per_sec / 1000.0
         self.mean_service_ms = tuple(1000.0 / mu for mu in mu_per_sec)  # (2.0, 20.0, 50.0) ms
         self.k2_max = k2_max
@@ -43,6 +50,14 @@ class WebServerSim:
         self.total_generated = 0
         self.active_requests: Dict[int, Request] = {}
         self.completed_requests: List[Request] = []
+        
+        self.wg = workload_generator
+        self.cv_a = cv_a
+        
+        # Convert rates to per-ms for the generator API
+        self.lam_per_ms = self.lam_per_sec / 1000.0
+        self.mu_per_ms = tuple(mu / 1000.0 for mu in mu_per_sec)
+        self.mean_service_ms = tuple(1000.0 / mu for mu in mu_per_sec)
 
     def _exp_time(self, mean_ms: float) -> float:
         return self.rng.expovariate(1.0 / mean_ms)
@@ -50,7 +65,7 @@ class WebServerSim:
     def arrival_process(self):
         """Tiến trình sinh request từ Client theo phân phối Poisson (lambda = 90/s)."""
         while True:
-            inter_arrival = self._exp_time(1.0 / self.lam_per_ms)
+            inter_arrival = self.wg.arrival_stream.sample_interarrival_time(self.lam_per_ms, cv_a=self.cv_a) if self.wg else self._exp_time(1.0 / self.lam_per_ms)
             yield self.env.timeout(inter_arrival)
 
             self.total_generated += 1

@@ -21,6 +21,7 @@ from experiments.contracts import (
 from experiments.invariants import validate_simulation_result
 from websim.request import Request
 from websim.web_server import WebServerSim
+from websim.workloads import WorkloadGenerator
 
 
 class LiveRunner:
