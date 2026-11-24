@@ -1,0 +1,35 @@
+{
+  "scenario_id": "g4_cva_2_cvs_0_5",
+  "rates": {
+    "lambda_rate": 90.0,
+    "mu1": 500.0,
+    "mu2": 50.0,
+    "mu3": 20.0
+  },
+  "capacities": {
+    "c1": 1,
+    "c2": 4,
+    "c3": 8,
+    "K": 50
+  },
+  "routing_p": 0.4,
+  "variance": {
+    "cv_a": 2.0,
+    "cv_s": 0.5
+  },
+  "mode": "non-blocking",
+  "warmup_time": 100.0,
+  "simulation_time": 1000.0,
+  "seeds": [
+    42,
+    101,
+    2024,
+    303,
+    777
+  ],
+  "metadata": {
+    "comparison": "G4",
+    "cv_a": 2.0,
+    "cv_s": 0.5
+  }
+}
