@@ -81,3 +81,4 @@ make app-synchronous
 This project is licensed under the terms specified in [LICENSE](LICENSE) - educational use only for course CO3007 at HCMC University of Technology (VNU-HCM).
 
 **Copyright (C) 2026 pdnguyen of HCMC University of Technology VNU-HCM**
+*BkitEvsim - System Performance Evaluation Simulation for Course CO3007*

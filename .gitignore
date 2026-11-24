@@ -10,3 +10,4 @@ checklists/
 # Result when run make all
 results/
 *.zip
+*.txt
