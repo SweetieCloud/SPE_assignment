@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SimulationContracts",
+  "description": "Integration contracts between Dev 2 (Simulation Core) and Dev 4 (Experiments Pipeline)",
+  "definitions": {
+    "SimulationConfig": {
+      "type": "object",
+      "required": ["scenario_id", "rates", "capacities", "routing_p", "mode", "simulation_time", "seeds"],
+      "properties": {
+        "scenario_id": { "type": "string" },
+        "rates": {
+          "type": "object",
+          "required": ["lambda_rate", "mu1", "mu2", "mu3"],
+          "properties": {
+            "lambda_rate": { "type": "number", "minimum": 0 },
+            "mu1": { "type": "number", "minimum": 0 },
+            "mu2": { "type": "number", "minimum": 0 },
+            "mu3": { "type": "number", "minimum": 0 }
+          }
+        },
+        "capacities": {
+          "type": "object",
+          "required": ["c1", "c2", "c3", "K"],
+          "properties": {
+            "c1": { "type": "integer", "minimum": 1 },
+            "c2": { "type": "integer", "minimum": 1 },
+            "c3": { "type": "integer", "minimum": 1 },
+            "K": { "type": ["integer", "null"], "minimum": 1 }
+          }
+        },
+        "routing_p": { "type": "number", "minimum": 0, "maximum": 1 },
+        "variance": {
+          "type": "object",
+          "properties": {
+            "cv_a": { "type": "number", "minimum": 0, "default": 1.0 },
+            "cv_s": { "type": "number", "minimum": 0, "default": 1.0 }
+          }
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["non-blocking", "blocking"]
+        },
+        "warmup_time": { "type": "number", "minimum": 0, "default": 100.0 },
+        "simulation_time": { "type": "number", "minimum": 1.0 },
+        "seeds": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "minItems": 1
+        }
+      }
+    },
+    "SimulationResult": {
+      "type": "object",
+      "required": [
+        "scenario_id",
+        "seed",
+        "mode",
+        "response_time_mean",
+        "response_time_p95",
+        "waiting_time_mean",
+        "throughput",
+        "blocking_prob",
+        "queue_length_mean"
+      ],
+      "properties": {
+        "scenario_id": { "type": "string" },
+        "seed": { "type": "integer" },
+        "mode": { "type": "string" },
+        "response_time_mean": { "type": "number", "description": "Response time W in seconds" },
+        "response_time_p95": { "type": "number", "description": "95th percentile response time in seconds" },
+        "waiting_time_mean": { "type": "number", "description": "Waiting time Wq in seconds" },
+        "throughput": { "type": "number", "description": "Throughput X in req/s" },
+        "blocking_prob": { "type": "number", "minimum": 0, "maximum": 1 },
+        "queue_length_mean": { "type": "number", "description": "Average customers in system L" },
+        "waiting_queue_mean": { "type": "number", "description": "Average customers in queue Lq" },
+        "littles_law_error": { "type": "number" },
+        "flow_balance_error": { "type": "number" }
+      }
+    }
+  }
+}

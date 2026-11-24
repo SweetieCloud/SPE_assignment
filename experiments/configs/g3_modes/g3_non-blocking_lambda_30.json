@@ -1,0 +1,35 @@
+{
+  "scenario_id": "g3_non-blocking_lambda_30",
+  "rates": {
+    "lambda_rate": 30.0,
+    "mu1": 500.0,
+    "mu2": 50.0,
+    "mu3": 20.0
+  },
+  "capacities": {
+    "c1": 1,
+    "c2": 4,
+    "c3": 8,
+    "K": 50
+  },
+  "routing_p": 0.4,
+  "variance": {
+    "cv_a": 1.0,
+    "cv_s": 1.0
+  },
+  "mode": "non-blocking",
+  "warmup_time": 100.0,
+  "simulation_time": 1000.0,
+  "seeds": [
+    42,
+    101,
+    2024,
+    303,
+    777
+  ],
+  "metadata": {
+    "comparison": "G3",
+    "mode": "non-blocking",
+    "lambda": 30.0
+  }
+}
