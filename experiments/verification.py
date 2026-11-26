@@ -9,9 +9,11 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import logging
 import math
 import os
 import random
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -203,26 +205,54 @@ def _rel_err(sim_val: float, theo_val: float) -> float:
     return abs(sim_val - theo_val) / abs(theo_val)
 
 
+def _sq_worker(task: Tuple[SingleQueueCase, int, float, float]) -> Tuple[QueueTheoryResult, MetricsReport]:
+    case, seed, warmup, end_time = task
+    logging.getLogger("bkitevsim").setLevel(logging.WARNING)
+    return run_single_queue_with_metrics(
+        model=case.model, mu=case.mu, seed=seed, warmup=warmup, end_time=end_time,
+        c=case.c, K=case.K, rho=case.rho, a=case.a,
+    )
+
+
+def _net_worker(task: Tuple[float, float, int, float, float, str]) -> MetricsReport:
+    lam, K2, seed, warmup, end_time, policy = task
+    logging.getLogger("bkitevsim").setLevel(logging.WARNING)
+    return run_jackson_network_with_metrics(
+        lam=lam, K2=K2, seed=seed, warmup=warmup, end_time=end_time, resume_policy=policy
+    )
+
+
 def run_single_queue_verification(
     seeds: Sequence[int],
     warmup: float,
     end_time: float,
     verbose: bool = True,
+    workers: int = 1,
 ) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     cases = build_single_queue_cases()
-    for idx, case in enumerate(cases, start=1):
-        reps: List[MetricsReport] = []
-        theo: Optional[QueueTheoryResult] = None
-        for seed in seeds:
-            t_res, rep = run_single_queue_with_metrics(
-                model=case.model, mu=case.mu, seed=seed, warmup=warmup, end_time=end_time,
-                c=case.c, K=case.K, rho=case.rho, a=case.a,
-            )
-            theo = t_res
-            reps.append(rep)
+    if workers > 1:
+        tasks = [(case, seed, warmup, end_time) for case in cases for seed in seeds]
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            all_res = list(pool.map(_sq_worker, tasks))
+        grouped = [
+            all_res[i * len(seeds):(i + 1) * len(seeds)] for i in range(len(cases))
+        ]
+    else:
+        grouped = [
+            [
+                run_single_queue_with_metrics(
+                    model=case.model, mu=case.mu, seed=seed, warmup=warmup, end_time=end_time,
+                    c=case.c, K=case.K, rho=case.rho, a=case.a,
+                )
+                for seed in seeds
+            ]
+            for case in cases
+        ]
 
-        assert theo is not None
+    for idx, (case, pair_list) in enumerate(zip(cases, grouped), start=1):
+        theo = pair_list[-1][0]
+        reps = [r for _, r in pair_list]
         agg: Dict[str, SampleSummary] = summarize_replications(reps)
         mean_stats = {k: v.mean for k, v in agg.items()}
         cons = check_conservation(mean_stats, lam=theo.lam, rel_tol=0.05)
@@ -275,6 +305,7 @@ def run_network_verification(
     warmup: float,
     end_time: float,
     verbose: bool = True,
+    workers: int = 1,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     scenarios = [
         {"name": "Jackson_Kinf_lam90", "lam": 90.0, "K2": INF, "policy": "hold"},
@@ -289,17 +320,34 @@ def run_network_verification(
     rows: List[Dict[str, Any]] = []
     baseline_stations: Dict[str, Any] = {}
 
-    for idx, sc in enumerate(scenarios, start=1):
+    if workers > 1:
+        tasks = [
+            (float(sc["lam"]), sc["K2"], s, warmup, end_time, str(sc["policy"]))
+            for sc in scenarios
+            for s in seeds
+        ]
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            all_reps = list(pool.map(_net_worker, tasks))
+        grouped = [
+            all_reps[i * len(seeds):(i + 1) * len(seeds)] for i in range(len(scenarios))
+        ]
+    else:
+        grouped = [
+            [
+                run_jackson_network_with_metrics(
+                    lam=float(sc["lam"]), K2=sc["K2"], seed=s,
+                    warmup=warmup, end_time=end_time, resume_policy=str(sc["policy"]),
+                )
+                for s in seeds
+            ]
+            for sc in scenarios
+        ]
+
+    for idx, (sc, reps) in enumerate(zip(scenarios, grouped), start=1):
         lam = float(sc["lam"])
         K2 = sc["K2"]
         policy = str(sc["policy"])
 
-        reps = [
-            run_jackson_network_with_metrics(
-                lam=lam, K2=K2, seed=s, warmup=warmup, end_time=end_time, resume_policy=policy
-            )
-            for s in seeds
-        ]
         agg = summarize_replications(reps)
         mean_sys = {k: v.mean for k, v in agg.items()}
         cons = check_conservation(mean_sys, lam=lam, rel_tol=0.05)
@@ -456,12 +504,15 @@ def _write_summary_md(
 
 
 def main(argv: Optional[List[str]] = None) -> None:
+    default_workers = min(os.cpu_count() or 1, 8)
     ap = argparse.ArgumentParser(description="Run Dev 3 G1 verification suite")
     ap.add_argument("--quick", action="store_true", help="Faster run (3 seeds, 100s measured window)")
     ap.add_argument("--long", action="store_true", help="Long steady-state run (5 seeds, 400s measured window)")
+    ap.add_argument("--workers", type=int, default=default_workers)
     ap.add_argument("--out-dir", default=os.path.join("results", "verification"))
     args = ap.parse_args(argv)
 
+    logging.getLogger("bkitevsim").setLevel(logging.WARNING)
     if args.quick:
         seeds = (1, 2, 3)
         warmup, end_time = 20.0, 120.0
@@ -473,8 +524,12 @@ def main(argv: Optional[List[str]] = None) -> None:
         warmup, end_time = 20.0, 170.0
 
     os.makedirs(args.out_dir, exist_ok=True)
-    sq_rows = run_single_queue_verification(seeds=seeds, warmup=warmup, end_time=end_time)
-    net_rows, baseline_stations = run_network_verification(seeds=seeds, warmup=warmup, end_time=end_time)
+    sq_rows = run_single_queue_verification(
+        seeds=seeds, warmup=warmup, end_time=end_time, workers=args.workers
+    )
+    net_rows, baseline_stations = run_network_verification(
+        seeds=seeds, warmup=warmup, end_time=end_time, workers=args.workers
+    )
 
     _write_csv(os.path.join(args.out_dir, "single_queue_verification.csv"), sq_rows)
     _write_csv(os.path.join(args.out_dir, "jackson_network_verification.csv"), net_rows)

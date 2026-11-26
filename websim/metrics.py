@@ -42,28 +42,49 @@ _T_CRIT_975: Dict[int, float] = {
 }
 
 # Accept both EventType enums and string names (including Phase 2 aliases)
-_EVENT_ALIASES: Dict[str, str] = {
-    "REQUEST_ARRIVE": EventType.REQUEST_ARRIVE.value,
-    "ARRIVAL": EventType.REQUEST_ARRIVE.value,
-    "QUEUE_ENTER": EventType.QUEUE_ENTER.value,
-    "SERVICE_START": EventType.SERVICE_START.value,
-    "SERVICE_END": EventType.SERVICE_END.value,
-    "SERVICE_DONE": EventType.SERVICE_END.value,
-    "REQUEST_REJECT": EventType.REQUEST_REJECT.value,
-    "REJECT": EventType.REQUEST_REJECT.value,
-    "REQUEST_EXIT": EventType.REQUEST_EXIT.value,
-    "EXIT": EventType.REQUEST_EXIT.value,
-    "STATE_CHANGE": EventType.STATE_CHANGE.value,
-    "TIME_ADVANCE": EventType.STATE_CHANGE.value,
-    "RESUME_HOLD": EventType.RESUME_HOLD.value,
+_EV_REQUEST_ARRIVE = EventType.REQUEST_ARRIVE.value
+_EV_QUEUE_ENTER = EventType.QUEUE_ENTER.value
+_EV_SERVICE_START = EventType.SERVICE_START.value
+_EV_SERVICE_END = EventType.SERVICE_END.value
+_EV_REQUEST_REJECT = EventType.REQUEST_REJECT.value
+_EV_REQUEST_EXIT = EventType.REQUEST_EXIT.value
+_EV_STATE_CHANGE = EventType.STATE_CHANGE.value
+_EV_RESUME_HOLD = EventType.RESUME_HOLD.value
+
+_EVENT_ALIASES: Dict[Any, str] = {
+    EventType.REQUEST_ARRIVE: _EV_REQUEST_ARRIVE,
+    EventType.QUEUE_ENTER: _EV_QUEUE_ENTER,
+    EventType.SERVICE_START: _EV_SERVICE_START,
+    EventType.SERVICE_END: _EV_SERVICE_END,
+    EventType.REQUEST_REJECT: _EV_REQUEST_REJECT,
+    EventType.REQUEST_EXIT: _EV_REQUEST_EXIT,
+    EventType.STATE_CHANGE: _EV_STATE_CHANGE,
+    EventType.RESUME_HOLD: _EV_RESUME_HOLD,
+    "REQUEST_ARRIVE": _EV_REQUEST_ARRIVE,
+    "ARRIVAL": _EV_REQUEST_ARRIVE,
+    "QUEUE_ENTER": _EV_QUEUE_ENTER,
+    "SERVICE_START": _EV_SERVICE_START,
+    "SERVICE_END": _EV_SERVICE_END,
+    "SERVICE_DONE": _EV_SERVICE_END,
+    "REQUEST_REJECT": _EV_REQUEST_REJECT,
+    "REJECT": _EV_REQUEST_REJECT,
+    "REQUEST_EXIT": _EV_REQUEST_EXIT,
+    "EXIT": _EV_REQUEST_EXIT,
+    "STATE_CHANGE": _EV_STATE_CHANGE,
+    "TIME_ADVANCE": _EV_STATE_CHANGE,
+    "RESUME_HOLD": _EV_RESUME_HOLD,
 }
 
 
 def _normalize_event_type(etype: Union[EventType, str]) -> str:
+    norm = _EVENT_ALIASES.get(etype)
+    if norm is not None:
+        return norm
     raw = etype.value if isinstance(etype, EventType) else str(etype)
-    if raw not in _EVENT_ALIASES:
+    norm = _EVENT_ALIASES.get(raw)
+    if norm is None:
         raise ValueError(f"Unknown event type: {etype!r}")
-    return _EVENT_ALIASES[raw]
+    return norm
 
 
 def percentile_nearest_rank(values: Sequence[float], q: float) -> float:
@@ -276,7 +297,7 @@ class MetricsCollector:
         st = self._get_station(station_id)
         rid = getattr(req, "request_id", None) if req is not None else p.get("request_id")
 
-        if norm == EventType.STATE_CHANGE.value:
+        if norm == _EV_STATE_CHANGE:
             st.advance(t)
             st.n_waiting = int(p.get("n_waiting", st.n_waiting))
             st.n_busy = int(p.get("n_busy", st.n_busy))
@@ -284,7 +305,7 @@ class MetricsCollector:
             st.n_held = int(p.get("n_held", st.n_held))
             return
 
-        if norm == EventType.REQUEST_ARRIVE.value:
+        if norm == _EV_REQUEST_ARRIVE:
             is_resume = bool(p.get("is_resume", False))
             if in_win:
                 if is_resume:
@@ -308,7 +329,7 @@ class MetricsCollector:
                 self._sys_arrivals += 1
             return
 
-        if norm == EventType.QUEUE_ENTER.value:
+        if norm == _EV_QUEUE_ENTER:
             if rid is not None and "held_wait" in p:
                 hw = float(p["held_wait"])
                 st.pending_held_wait[rid] = hw
@@ -316,12 +337,12 @@ class MetricsCollector:
                     self._req_wait_sum[rid] += hw
             return
 
-        if norm == EventType.SERVICE_START.value:
+        if norm == _EV_SERVICE_START:
             if in_win:
                 st.starts += 1
             return
 
-        if norm == EventType.SERVICE_END.value:
+        if norm == _EV_SERVICE_END:
             enter = float(p["enter"])
             start = float(p["start"])
             wait = start - enter
@@ -338,7 +359,7 @@ class MetricsCollector:
                 st.residency_times.append(total_station_residency)
             return
 
-        if norm == EventType.REQUEST_REJECT.value:
+        if norm == _EV_REQUEST_REJECT:
             if in_win:
                 st.rejects += 1
                 self._sys_rejects += 1
@@ -350,7 +371,7 @@ class MetricsCollector:
                 self._req_wait_sum.pop(rid, None)
             return
 
-        if norm == EventType.REQUEST_EXIT.value:
+        if norm == _EV_REQUEST_EXIT:
             born_at = p.get("born_at")
             if born_at is None and req is not None:
                 born_at = getattr(req, "born_at", None)
@@ -372,7 +393,7 @@ class MetricsCollector:
                     self._sys_wait.append(total_wait)
             return
 
-        if norm == EventType.RESUME_HOLD.value:
+        if norm == _EV_RESUME_HOLD:
             return
 
     def finalize(self) -> MetricsReport:

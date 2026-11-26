@@ -1,0 +1,28 @@
+{
+  "scenario_id": "g2_lam105_c2_5_K_20",
+  "rates": {
+    "lambda_rate": 105.0,
+    "mu1": 500.0,
+    "mu2": 50.0,
+    "mu3": 20.0
+  },
+  "capacities": {
+    "c1": 1,
+    "c2": 5,
+    "c3": 8,
+    "K": 20
+  },
+  "routing_p": 0.4,
+  "variance": {
+    "cv_a": 1.0,
+    "cv_s": 1.0
+  },
+  "mode": "non-blocking",
+  "warmup_time": 100.0,
+  "simulation_time": 1000.0,
+  "seeds": [42, 101, 2024, 303, 777],
+  "metadata": {
+    "goal": "G2",
+    "description": "Peak load lambda=105 with c2=5 workers and K=20 buffer"
+  }
+}
