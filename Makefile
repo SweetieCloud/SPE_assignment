@@ -9,7 +9,7 @@
 #
 
 ifeq ($(OS),Windows_NT)
-PYTHON ?= py -3
+PYTHON ?= python
 else
 PYTHON ?= python3
 endif
@@ -18,7 +18,7 @@ COROUTINE_TIMEOUT ?= 10
 DISTRIBUTED_TIMEOUT ?= 30
 SYNCHRONOUS_TIMEOUT ?= 10
 
-.PHONY: install test test-verbose samples scenario-coroutine app-distributed app-synchronous run-apps clean help baseline experiments plots all-dev4
+.PHONY: install test test-verbose verification samples scenario-coroutine app-distributed app-synchronous run-apps clean help baseline experiments plots all-dev4
 
 # Default target
 help:
@@ -26,18 +26,24 @@ help:
 	@echo ""
 	@echo "Usage: make <target>"
 	@echo ""
+	@echo "  install            - Install optional packages (pytest, matplotlib)"
 	@echo "  samples            - Run all sample apps"
 	@echo "  scenario-coroutine - Run coroutine network simulation scenario"
 	@echo "  app-distributed    - Run distributed sequential dispatcher app"
 	@echo "  app-synchronous    - Run simple synchronous app (no asyncio)"
 	@echo "  run-apps           - Run a specific app (EXAMPLE=module_name)"
-	@echo "  test               - Run all unit tests"
+	@echo "  test               - Run all unit and integration tests"
+	@echo "  verification       - Run G1 single-queue and Jackson verification (--long)"
 	@echo "  baseline           - Run baseline simulation experiment"
 	@echo "  experiments        - Run complete experiment matrix (baseline, OFAT, G3, G4)"
 	@echo "  plots              - Generate visualization figures"
 	@echo "  all-dev4           - Run tests, experiments, and generate plots"
 	@echo "  clean              - Clean build artifacts"
 
+
+# Install optional dependencies
+install:
+	@$(PIP) install -r requirements.txt
 
 # Run samples
 samples: scenario-coroutine app-distributed app-synchronous
@@ -66,20 +72,26 @@ else
 	@$(PYTHON) -m $(EXAMPLE)
 endif
 
-# Run unit tests
+# Run unit and integration tests (uses pytest if installed, else stdlib unittest suites)
 test:
-	@echo "Running unit tests..."
-	@$(PYTHON) -m unittest discover -s tests -p "test_*.py" -v
+	@echo "Running unit and integration tests..."
+	@$(PYTHON) -c "import importlib.util, subprocess, sys; cmd = [sys.executable, '-m', 'pytest', '-v'] if importlib.util.find_spec('pytest') else [sys.executable, '-m', 'unittest', 'tests.test_network', 'tests.test_metrics', 'tests.test_workloads', 'tests.test_theory_crosscheck', '-v']; sys.exit(subprocess.call(cmd))"
+
+# Run G1 single-queue & Jackson verification
+verification:
+	@echo "Running G1 verification (--long)..."
+	@$(PYTHON) -m experiments.verification --long
 
 # Run baseline simulation
 baseline:
 	@echo "Running baseline simulation experiment..."
-	@$(PYTHON) -m experiments.run_experiments --config experiments/configs/baseline.json
+	@$(PYTHON) -m experiments.run_experiments --config experiments/configs/baseline.json --output-dir results/baseline
 
 # Run all experiment sweeps and matrices
 experiments:
 	@echo "Running full experiment matrix..."
 	@$(PYTHON) -m experiments.run_experiments --all
+	@$(PYTHON) -m experiments.run_experiments --config-dir experiments/configs/g2_peak --output-dir results/g2_peak
 
 # Generate visualization plots
 plots:

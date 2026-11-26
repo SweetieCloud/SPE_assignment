@@ -1,0 +1,4 @@
+# Core simulation and verification require only Python >= 3.10 standard library.
+# Optional packages for running Dev 1/Dev 2 pytest suites and Matplotlib plotting:
+pytest>=8.0
+matplotlib>=3.8

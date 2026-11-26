@@ -1,76 +1,88 @@
 # BkSys - BkiTevSim Simulation Framework & Phase 2 Web Server Simulation
 
 **BkiTevSim - System Performance Evaluation Simulation for Course CO3007 (HCMC University of Technology, VNU-HCM)**  
-**Project**: Asynchronous Web Server Simulation (M/M/1 → M/M/4/50 ⇄ M/M/8)  
-**Team**: SPE-L01-001 | **Role**: Dev 4 (Workloads, Experiments Pipeline, Visualization & User Manual)
+**Project**: Asynchronous Web Server Simulation ($M/M/1 \rightarrow M/M/4/50 \rightleftarrows M/M/8$)  
+**Team**: SPE-L01 (Dev 1–4 Integrated on `bkitevsim`)
 
 ---
 
 ## 1. Overview
 
-BkitEvsim is a discrete-event simulation (DES) framework providing synchronous and coroutine-based parallel discrete-event simulation (PDES) capabilities. In Phase 2, the framework is extended to model an asynchronous web server consisting of:
-1. **Station 1 (Receiver)**: $M/M/1$ socket listener ($\mu_1 = 500$ req/s).
-2. **Station 2 (Worker Pool)**: $M/M/c_2/K$ finite capacity worker pool ($c_2 = 4, K = 50, \mu_2 = 50$ req/s).
-3. **Station 3 (Database Engine)**: $M/M/c_3$ connection pool ($c_3 = 8, \mu_3 = 20$ req/s, $p = 0.4$).
+`bkitevsim` is a discrete-event simulation (DES) framework providing synchronous and coroutine-based simulation capabilities. In Phase 2, the framework is extended via `websim/` and `experiments/` to model and evaluate an asynchronous web server:
+1. **Q1 (Receiver / Event Loop)**: $M/M/1$ ($\mu_1 = 500\text{ req/s}$).
+2. **Q2 (Worker Pool)**: $M/M/c_2/K$ ($c_2 = 4, K = 50, \mu_2 = 50\text{ req/s}$), supporting both **non-blocking** (worker released on DB await) and **blocking** (worker held through DB query) modes.
+3. **Q3 (Database Connection Pool)**: $M/M/c_3$ ($c_3 = 8, \mu_3 = 20\text{ req/s}$, query probability $p = 0.4$).
 
 ---
 
-## 2. Phase 2 Dev 4 Execution Commands
+## 2. Quick Execution Commands
 
-Dev 4 provides a unified Makefile interface to test, run, and visualize the entire simulation experiment pipeline:
+All core simulations, verification checks, unit tests, and chart generation (`PurePngChart`) run on **Python 3.10–3.12 standard library** with no mandatory external installs (see [requirements.txt](requirements.txt) for optional `pytest` / `matplotlib`):
 
 ```bash
-# 1. Run unit tests for workload distributions and RNG isolation
+# 1. Run unittest suites (works out of the box on Python stdlib; uses pytest if installed)
 make test
 
-# 2. Run baseline simulation experiment (5 seeds, lambda = 90 req/s)
+# 2. Run G1 verification (6 single-queue models + open Jackson network)
+make verification
+
+# 3. Run baseline DES experiment (5 seeds, lambda = 90 req/s)
 make baseline
 
-# 3. Run complete experiment matrix (baseline, OFAT sweeps, G3 mode comparison, G4 sensitivity)
+# 4. Run full experiment matrix (baseline, OFAT sweeps, G3 modes, G4 sensitivity)
 make experiments
 
-# 4. Generate publication-ready figures with 95% CI error bars
+# 5. Generate PNG charts under results/figures/ (95% CI, ms / %)
 make plots
 
-# 5. One-command complete execution (test + experiments + plots)
+# 6. Full pipeline (test + experiments + plots)
 make all-dev4
+```
+
+Equivalent direct Python CLI commands (Windows / Linux):
+```bash
+python -m unittest tests.test_network tests.test_metrics tests.test_workloads tests.test_theory_crosscheck -v
+python -m experiments.verification --long
+python -m experiments.run_experiments --all
+python -m experiments.plots
 ```
 
 ---
 
 ## 3. Core Modules & Deliverables
 
-- **`websim/workloads.py`**: Synthetic workload generation supporting Exponential ($CV=1$), Deterministic ($CV=0$), Erlang-4 ($CV=0.5$), and Hyperexponential ($CV=2$) with isolated pseudo-random streams for arrival, service, and routing.
-- **`experiments/contracts.py`**: Formal typed data schemas (`SimulationConfig` and `SimulationResult`).
-- **`experiments/invariants.py`**: Theoretical invariant verification (Little's Law $L = X \cdot W$ and Flow Balance $X = \lambda(1 - P_{\text{block}})$).
-- **`experiments/mock_runner.py`**: High-fidelity offline mock runner enabling independent pipeline testing before core integration.
-- **`experiments/run_experiments.py`**: Multi-seed batch runner exporting raw CSVs and aggregated summary CSV/JSON files.
-- **`experiments/plots.py`**: Automated scientific chart generator with native PyCairo vector rendering and millisecond unit conversions.
-- **`docs/experiments.md`**: In-depth analytical evaluation report addressing research questions G2 (capacity planning), G3 (non-blocking vs blocking), and G4 (bursty traffic sensitivity).
-- **`docs/user_manual.md`**: Complete user manual and operator guide.
+- **Queue Engine & Single-Queue Models (`websim/`)**:
+  - [websim/events.py](websim/events.py): Locked `EventType` hook names.
+  - [websim/queue_station.py](websim/queue_station.py): Reusable FIFO `QueueStation(c, K)` covering all 6 mandatory models (`M/M/1`, `M/M/1/K`, `M/M/inf`, `M/M/n/n`, `M/M/c`, `M/M/c/K`) and `hold`/`overflow` resume policy.
+  - [websim/bkitevsim_adapter.py](websim/bkitevsim_adapter.py) & [websim/single_queue_runner.py](websim/single_queue_runner.py): `bkitevsim` synchronous/coroutine adapters and CLI single-queue runner.
+- **Unified Web Server Network (`websim/`)**:
+  - [websim/request.py](websim/request.py): `Request` & `VisitRecord` lifecycle tracking in seconds (`s`).
+  - [websim/web_server.py](websim/web_server.py): `WebServerSim` on `bkitevsim` (`Sequential` & `Coroutine` LPs) integrating `QueueStation`, `WorkloadGenerator`, and `MetricsCollector` for both `non-blocking` and `blocking` modes.
+  - [websim/network_runner.py](websim/network_runner.py): `run_simulation(config, seed) -> SimulationResult` and `run_experiment(...)` CLI runner.
+- **Metrics, Theory & Verification (`websim/` & `experiments/`)**:
+  - [websim/metrics.py](websim/metrics.py): `MetricsCollector` (8 metrics, time-weighted `L`/`Lq`/`U`, warm-up clipping, Student's $t$ 95% CI, conservation checks).
+  - [websim/theory.py](websim/theory.py): Analytical queueing formulas for 6 single-queue models + open Jackson network solver.
+  - [experiments/verification.py](experiments/verification.py) & [experiments/theory_crosscheck.py](experiments/theory_crosscheck.py): G1 verification tables and Jackson cross-check helper.
+- **Workloads, Batch Pipeline & Plotting (`websim/` & `experiments/`)**:
+  - [websim/workloads.py](websim/workloads.py): `WorkloadGenerator` with 3 isolated streams (`arrival`, `service`, `routing`) supporting $CV_A, CV_S \in \{0, 0.5, 1, 2\}$.
+  - [experiments/contracts.py](experiments/contracts.py), [experiments/invariants.py](experiments/invariants.py), [experiments/stats.py](experiments/stats.py), [experiments/run_experiments.py](experiments/run_experiments.py), [experiments/mock_runner.py](experiments/mock_runner.py), [experiments/plots.py](experiments/plots.py).
 
 ---
 
 ## 4. Documentation Links
 
-- [Dev 4 Implementation Plan](file:///mnt/Storage/Projects/SPE_assignment/specs/001-dev4-experiments-pipeline/plan.md)
-- [Dev 4 Tasks Breakdown](file:///mnt/Storage/Projects/SPE_assignment/specs/001-dev4-experiments-pipeline/tasks.md)
-- [Analytical Evaluation Report (G2–G4)](file:///mnt/Storage/Projects/SPE_assignment/docs/experiments.md)
-- [User Manual](file:///mnt/Storage/Projects/SPE_assignment/docs/user_manual.md)
-- [Project Constitution](file:///mnt/Storage/Projects/SPE_assignment/.specify/memory/constitution.md)
+- [System Architecture & Class Diagrams](docs/architecture.md)
+- [Analytical Evaluation Report (G1–G4)](docs/experiments.md)
+- [G1 Verification Summary](results/verification/verification_summary.md)
+- [User Manual & Operator Guide](docs/user_manual.md)
 
 ---
 
 ## 5. Sample Apps (Framework Core)
 
 ```bash
-# Coroutine network simulation
 make scenario-coroutine
-
-# Distributed sequential dispatcher
 make app-distributed
-
-# Synchronous sequential app
 make app-synchronous
 ```
 
@@ -80,5 +92,5 @@ make app-synchronous
 
 This project is licensed under the terms specified in [LICENSE](LICENSE) - educational use only for course CO3007 at HCMC University of Technology (VNU-HCM).
 
-**Copyright (C) 2026 pdnguyen of HCMC University of Technology VNU-HCM**
+**Copyright (C) 2026 pdnguyen of HCMC University of Technology VNU-HCM**  
 *BkitEvsim - System Performance Evaluation Simulation for Course CO3007*

@@ -24,7 +24,7 @@ All experiments evaluate the asynchronous web server modeled as a 3-station open
 - **Baseline / G2–G4 runs**: `warmup_time = 100.0 s`, `simulation_time = 1000.0 s` ($T_{\text{measured}} = 900.0\text{ s}$), replicated across **5 independent seeds** `[42, 101, 2024, 303, 777]`, with three isolated PRNG streams (`arrival_stream`, `service_stream`, `routing_stream`) via `WorkloadGenerator`.
 - **G1 Verification (`--long`)**: `warmup = 40.0 s`, `end_time = 440.0 s` ($T_{\text{measured}} = 400.0\text{ s}$), **5 seeds** `[1, 2, 3, 4, 5]`.
 - **Confidence Intervals**: Two-sided 95% Student-$t$ intervals ($\bar{Y} \pm t_{0.975, 4} \cdot S / \sqrt{5}$, $t_{0.975, 4} = 2.7764$).
-- **Conservation Invariants**: Every single scenario passed both Little's Law ($L = X \cdot W$) and Flow Balance ($X = \lambda(1 - P_{\text{block}})$) within the $5\%$ tolerance (`36/36` matrix scenarios + `3/3` G2 peak runs + `39/39` single-queue G1 cases + `8/8` network G1 cases).
+- **Conservation Invariants**: Every single scenario passed both Little's Law ($L = X \cdot W$) and Flow Balance ($X = \lambda(1 - P_{\text{block}})$) within the $5\%$ tolerance (`36/36` matrix scenarios + `4/4` G2 peak/bursty runs + `39/39` single-queue G1 cases + `8/8` network G1 cases), and alignment between Dev 3 (`check_conservation`) and Dev 4 (`invariants.py` / `theory_crosscheck.py`) is verified by `tests/test_theory_crosscheck.py`.
 
 ---
 
@@ -133,7 +133,10 @@ Note: At $\lambda = 90\text{ req/s}$, $K = \infty$ matches $K = 50$ (`86.30 ms`,
 ### 5.2. Implications for G2 Design
 1. **Service Variability ($CV_S$):** Lowering $CV_S$ to deterministic ($0.0$) cuts baseline response time from $86.30\text{ ms}$ to $78.50\text{ ms}$ ($-9.0\%$). Conversely, heavy-tailed service times ($CV_S = 2.0$) push $W$ to **$101.86\text{ ms}$** even under Poisson arrivals, breaching $100\text{ ms}$.
 2. **Bursty Traffic ($CV_A = 2.0$):** Bursty arrivals add $\approx 27\text{–}29\text{ ms}$ across all $CV_S$ levels, breaking the $100\text{ ms}$ SLA for every $c_2 = 4$ configuration (even with deterministic service, $W = 105.50\text{ ms}$; at $CV_S = 2.0$, $W = 129.81\text{ ms}$ and $R_{95} = 467.18\text{ ms}$).
-3. **Mitigation Verified (`results/g2_peak/g2_lam90_c2_5_K_50_bursty`):** Increasing the worker pool to **$c_2 = 5$** at $\lambda = 90, K = 50$ under bursty traffic ($CV_A = 2.0, CV_S = 1.0$) brings mean response time back down to **$W = 81.48 \pm 0.64\text{ ms}$** ($R_{95} = 280.79\text{ ms}$, $P_{\text{block}} = 0.0000\%$), confirming that $c_2 = 5$ protects against both peak load and bursty traffic.
+3. **Mitigation Verified (`results/g2_peak/`):** Increasing the worker pool to **$c_2 = 5$** at $\lambda = 90, K = 50$ recovers full SLA compliance even under severe variability:
+   - Bursty + Exponential ($CV_A = 2.0, CV_S = 1.0$, `g2_lam90_c2_5_K_50_bursty`): **$W = 81.48 \pm 0.64\text{ ms}$**, $R_{95} = 280.79\text{ ms}$, $P_{\text{block}} = 0.0000\%$ (**COMPLIANT**).
+   - Bursty + Hyperexponential ($CV_A = 2.0, CV_S = 2.0$, `g2_lam90_c2_5_K_50_bursty_highvar`): **$W = 87.00 \pm 1.36\text{ ms}$**, $R_{95} = 330.31\text{ ms}$, $P_{\text{block}} = 0.0121\%$ (**COMPLIANT**).
+   - Thus **$c_2 = 5$ workers** simultaneously satisfies Peak Load (G2) and High-Variance Robustness (G4).
 
 ---
 
